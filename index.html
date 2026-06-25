@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<!--
+  © 2026 César Agliardi Pereira · Gravataí, RS, Brasil
+  SAIS COKE DRUM LEDGER — Automated Bolting/Torquing Operation Engine
+  InnoCentive Challenge — YPF · Automated Bolting, Unbolting and Torquing of Coke Drum Heads · Practice Build, June 2026
+  Proprietary computational framework (AG-999 D² engine, adapted). Template reused from PN6047 Route Ledger.
+  v0.2 — engineering-first revision: equipment list, bolt sequence simulator, alarm/fault dashboard,
+  PLC/DCS control architecture, simplified FMEA added ahead of the economic model.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="author" content="César Agliardi Pereira">
+<meta name="robots" content="noindex, nofollow">
+<title>SAIS Coke Drum Ledger · InnoCentive Practice Build · César Agliardi Pereira</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#FFFFFF; --surface:#FFFFFF; --surface2:#EAF7F0;
+  --border:rgba(20,90,60,0.10); --border2:rgba(20,90,60,0.22);
+  --copper:#1F9D6B; --copper-l:#179F60; --copper-dim:rgba(31,157,107,0.10);
+  --teal:#178F82; --teal-dim:rgba(23,143,130,0.10);
+  --amber:#B8852E; --amber-dim:rgba(184,133,46,0.10);
+  --red:#C0564E; --red-dim:rgba(192,86,78,0.08);
+  --text:#16241C; --muted:#5C7567; --dim:#8AA193;
+  --mono:'IBM Plex Mono',monospace; --sans:'IBM Plex Sans',-apple-system,sans-serif;
+  --display:'Space Grotesk',var(--sans);
+  --radius:10px; --shadow:0 2px 14px rgba(20,90,60,0.07);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.55;min-height:100vh}
+
+.ip-banner{background:#F4F9EF;border-bottom:1px solid rgba(31,157,107,0.22);padding:5px 1.5rem;display:flex;align-items:center;justify-content:space-between;font-family:var(--mono);font-size:9.5px;color:#7A8A2E;letter-spacing:.05em}
+.ip-hash{color:rgba(122,138,46,0.55);font-size:8.5px}
+
+.header{background:var(--surface);border-bottom:2px solid var(--copper);padding:0 2rem;display:flex;align-items:center;justify-content:space-between;height:58px;box-shadow:var(--shadow)}
+.logo{font-family:var(--display);font-size:15px;font-weight:700;letter-spacing:.01em;color:var(--text)}
+.logo span{color:var(--copper)}
+.logo-sub{font-size:10px;color:var(--muted);font-family:var(--mono);margin-top:1px}
+.header-right{font-size:10.5px;color:var(--muted);font-family:var(--mono);text-align:right;line-height:1.4}
+
+.shell{display:grid;grid-template-columns:300px 1fr;gap:0;min-height:calc(100vh - 96px)}
+
+.sidebar{background:var(--surface);border-right:1px solid var(--border2);padding:1.25rem 1rem;display:flex;flex-direction:column;gap:1.1rem;overflow-y:auto;max-height:calc(100vh - 96px);position:sticky;top:96px}
+.sb-section{border-bottom:1px solid var(--border);padding-bottom:1.1rem}
+.sb-title{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:.13em;text-transform:uppercase;margin-bottom:.6rem;font-weight:600}
+
+.preset-row{display:flex;flex-direction:column;gap:6px}
+.btn-preset{width:100%;padding:8px 10px;background:var(--surface2);color:var(--text);border:1px solid var(--border2);border-radius:7px;font-size:11px;font-family:var(--mono);cursor:pointer;text-align:left;transition:all .15s}
+.btn-preset:hover{border-color:var(--copper);background:var(--copper-dim)}
+.btn-preset .pn{color:var(--copper);font-weight:600;margin-right:4px}
+
+.sl-group{margin-bottom:11px}
+.sl-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px}
+.sl-label{font-size:11.5px;color:var(--text)}
+.sl-sub{font-size:9.5px;color:var(--muted);font-family:var(--mono);display:block;margin-top:1px}
+.sl-val{font-family:var(--mono);font-size:11.5px;color:var(--copper-l);min-width:42px;text-align:right;font-weight:600}
+input[type=range]{width:100%;height:4px;-webkit-appearance:none;background:#D7EAE0;border-radius:2px;outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--copper);border:2px solid var(--surface);box-shadow:0 0 4px rgba(200,129,74,0.5)}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.15)}
+
+.manual-section{background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:.85rem}
+.manual-row{display:flex;gap:6px;margin-bottom:6px;align-items:center}
+.manual-row label{font-size:10px;color:var(--muted);min-width:96px}
+.manual-row input[type=number]{width:74px;padding:4px 7px;border:1px solid var(--border2);border-radius:5px;font-family:var(--mono);font-size:11px;color:var(--text);background:var(--bg);outline:none}
+.manual-row input[type=number]:focus{border-color:var(--copper)}
+.btn-apply{width:100%;padding:7px;background:var(--copper);color:#0A1F14;border:none;border-radius:6px;font-size:11px;font-family:var(--mono);font-weight:600;cursor:pointer;letter-spacing:.04em;margin-top:4px}
+.btn-apply:hover{background:var(--copper-l)}
+.btn-apply.alt{background:var(--teal)}
+.btn-apply.danger{background:var(--red)}
+.btn-apply:disabled{opacity:.45;cursor:not-allowed}
+.manual-result{font-size:10px;color:var(--teal);margin-top:6px;font-family:var(--mono);line-height:1.5}
+.manual-row input[type=text]{padding:4px 7px;border:1px solid var(--border2);border-radius:5px;font-family:var(--mono);font-size:10.5px;color:var(--text);background:var(--bg);outline:none}
+.manual-row input[type=text]:focus,.manual-row input[type=number]:focus{border-color:var(--copper)}
+
+.main{padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:1.25rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.1rem 1.25rem;box-shadow:var(--shadow)}
+.card-title{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin-bottom:1rem;display:flex;align-items:center;gap:8px}
+.card-title::before{content:'';width:3px;height:13px;background:var(--copper);border-radius:2px;display:block}
+.card-note{font-size:10.5px;color:var(--dim);margin-top:8px;line-height:1.5;font-family:var(--mono)}
+.section-divider{display:flex;align-items:center;gap:10px;margin:.4rem 0 -.2rem;}
+.section-divider .sd-label{font-family:var(--mono);font-size:10px;color:var(--copper-l);letter-spacing:.12em;text-transform:uppercase;font-weight:700;white-space:nowrap}
+.section-divider .sd-line{flex:1;height:1px;background:var(--border2)}
+
+.top-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.1rem}
+.metric-block{text-align:center;padding:.5rem 0}
+.metric-label{font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.09em;margin-bottom:6px;font-family:var(--mono)}
+.metric-value{font-size:2.5rem;font-weight:700;font-family:var(--display);line-height:1}
+.metric-sub{font-size:10px;color:var(--muted);margin-top:4px;font-family:var(--mono)}
+.val-ok{color:var(--teal)} .val-warn{color:var(--amber)} .val-fail{color:var(--red)}
+
+.status-chip{display:inline-block;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:700;font-family:var(--mono);letter-spacing:.05em;border:1.5px solid;margin-top:8px}
+.chip-ok{background:var(--teal-dim);border-color:var(--teal);color:var(--teal)}
+.chip-warn{background:var(--amber-dim);border-color:var(--amber);color:var(--amber)}
+.chip-fail{background:var(--red-dim);border-color:var(--red);color:var(--red)}
+
+/* LEDGER — stepped operation chain */
+.ledger-wrap{display:flex;align-items:center;gap:0;overflow-x:auto;padding:1.5rem .5rem 1rem}
+.ledger-node{display:flex;flex-direction:column;align-items:center;min-width:96px;flex-shrink:0}
+.ledger-dot{width:34px;height:34px;border-radius:50%;border:2.5px solid var(--copper);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;font-weight:700;color:var(--text);background:var(--surface2);transition:opacity .25s,border-color .25s}
+.ledger-label{font-size:9px;color:var(--muted);margin-top:6px;font-family:var(--mono);text-align:center;max-width:96px}
+.ledger-yield{font-size:10px;color:var(--copper-l);font-family:var(--mono);margin-top:1px;font-weight:600}
+.ledger-line{flex:1;height:2px;background:var(--border2);min-width:24px;margin:0 -2px;position:relative;top:-22px}
+.wow-card{border-left:5px solid var(--copper);padding:.85rem 1.25rem}
+.wow-headline{font-family:var(--mono);font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--copper-l);line-height:1.4}
+.wow-sub{font-size:11px;color:var(--muted);margin-top:4px;font-family:var(--mono)}
+
+.chart-card{height:280px}
+.chart-h220{position:relative;width:100%;height:220px}
+
+.impact-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:.5rem}
+.impact-cell{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;text-align:center}
+.impact-cell .il{font-size:9px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em}
+.impact-cell .iv{font-size:18px;font-weight:700;font-family:var(--mono);margin-top:4px;color:var(--copper-l)}
+
+.map-card{height:380px;border-radius:var(--radius);overflow:hidden;position:relative}
+#supply-map{width:100%;height:100%}
+
+.company-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:1rem}
+.co-card{background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--copper);border-radius:0 8px 8px 0;padding:10px 13px}
+.co-card.robotics{border-left-color:var(--teal)}
+.co-card.exproof{border-left-color:var(--amber)}
+.co-name{font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--text)}
+.co-city{font-family:var(--mono);font-size:9.5px;color:var(--muted);margin:3px 0 5px}
+.co-note{font-size:10px;color:var(--dim);line-height:1.5}
+.map-disclaimer{background:var(--amber-dim);border:1px solid rgba(184,133,46,.35);border-radius:8px;padding:10px 13px;margin-top:12px;font-size:10.5px;color:#7A5A1E;font-family:var(--mono);line-height:1.55}
+
+.footer-note{font-size:10px;color:var(--dim);font-family:var(--mono);padding:1rem 1.5rem;border-top:1px solid var(--border)}
+
+/* ── EQUIPMENT LIST ── */
+.equip-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.equip-table th{text-align:left;font-family:var(--mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;padding:6px 10px;border-bottom:1px solid var(--border2)}
+.equip-table td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+.equip-table tr:last-child td{border-bottom:none}
+.equip-tag{font-family:var(--mono);font-size:9.5px;color:var(--copper-l);background:var(--copper-dim);padding:2px 7px;border-radius:4px;white-space:nowrap}
+
+/* ── BOLT SEQUENCE SIMULATOR ── */
+.bolt-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.bolt-controls .btn-apply{width:auto;padding:7px 14px;margin-top:0}
+.bolt-status-line{font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:10px;min-height:16px}
+.bolt-status-line.alarm{color:var(--red);font-weight:600}
+.bolt-zone-block{margin-bottom:14px}
+.bolt-zone-title{font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px}
+.bolt-grid{display:flex;flex-wrap:wrap;gap:4px}
+.bolt-cell{width:22px;height:22px;border-radius:4px;background:#E4ECE6;border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:8px;color:var(--dim);transition:all .2s}
+.bolt-cell.current{background:var(--copper);color:#fff;border-color:var(--copper-l);transform:scale(1.18);box-shadow:0 0 0 2px rgba(31,157,107,.25)}
+.bolt-cell.done{background:var(--teal-dim);color:var(--teal);border-color:var(--teal)}
+.bolt-cell.alarm{background:var(--red);color:#fff;border-color:var(--red)}
+.bolt-cell.retry{background:var(--amber);color:#fff;border-color:var(--amber)}
+.bolt-readout{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+
+/* ── ALARM DASHBOARD ── */
+.alarm-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.alarm-card{border:1px solid var(--border2);border-radius:8px;padding:10px 13px;background:var(--surface2)}
+.alarm-card.live{border-color:var(--red);background:var(--red-dim);animation:alarmPulse 1s infinite}
+@keyframes alarmPulse{0%,100%{box-shadow:0 0 0 0 rgba(192,86,78,.25)}50%{box-shadow:0 0 0 6px rgba(192,86,78,0)}}
+.alarm-name{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--text)}
+.alarm-resp{font-size:10px;color:var(--dim);margin-top:5px;line-height:1.5}
+.alarm-state{font-family:var(--mono);font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-top:6px}
+.alarm-state.is-live{color:var(--red);font-weight:700}
+
+/* ── PLC/DCS FLOW ── */
+.flow-wrap{overflow-x:auto;padding:.5rem 0}
+.flow-svg{display:block;min-width:760px}
+
+/* ── FMEA ── */
+.fmea-table{width:100%;border-collapse:collapse;font-size:11px}
+.fmea-table th{text-align:left;font-family:var(--mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:7px 9px;border-bottom:1px solid var(--border2);background:var(--surface2)}
+.fmea-table td{padding:8px 9px;border-bottom:1px solid var(--border);vertical-align:top;line-height:1.45}
+.fmea-table tr:last-child td{border-bottom:none}
+.fmea-sev{font-family:var(--mono);font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:4px;white-space:nowrap}
+.fmea-sev.low{background:var(--teal-dim);color:var(--teal)}
+.fmea-sev.med{background:var(--amber-dim);color:var(--amber)}
+.fmea-sev.high{background:var(--red-dim);color:var(--red)}
+
+@media(max-width:880px){.shell{grid-template-columns:1fr}.sidebar{position:relative;max-height:none}.top-row{grid-template-columns:1fr}.impact-grid{grid-template-columns:1fr 1fr}.company-list{grid-template-columns:1fr}.alarm-grid{grid-template-columns:1fr}.bolt-readout{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+
+<div class="ip-banner">
+  <span>🔒 © 2026 César Agliardi Pereira · InnoCentive Practice Build · Proprietary Computational Framework (AG-999 D² engine, adapted)</span>
+  <span class="ip-hash">SAIS-COKE-DRUM-LEDGER · v0.2 · not for distribution</span>
+</div>
+
+<div class="header">
+  <div>
+    <div class="logo">SAIS<span>·</span>LEDGER <span style="color:var(--muted);font-weight:500;font-size:12px">// YPF</span></div>
+    <div class="logo-sub">automated bolting, unbolting &amp; torquing — InnoCentive practice build</div>
+  </div>
+  <div class="header-right">YPF · Coke Drum Heads Automation Challenge<br>César Agliardi Pereira · Gravataí, RS</div>
+</div>
+
+<div class="shell">
+  <div class="sidebar">
+
+    <div class="sb-section">
+      <div class="sb-title">Architecture Presets</div>
+      <div class="preset-row">
+        <button class="btn-preset" onclick="applyPreset('manual')"><span class="pn">A</span>Hydraulic tools, operator-assisted</button>
+        <button class="btn-preset" onclick="applyPreset('vision')"><span class="pn">B</span>Manipulator + vision, manual log</button>
+        <button class="btn-preset" onclick="applyPreset('automation')"><span class="pn">C</span>Full automation, no AG-999 layer</button>
+        <button class="btn-preset" style="border-color:var(--copper);background:var(--copper-dim)" onclick="applyPreset('concrete')"><span class="pn">D</span>★ Proposed solution — 4-layer SAIS</button>
+      </div>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-title">Economic Model Parameters</div>
+
+      <div class="sl-group">
+        <div class="sl-top"><span class="sl-label">Operation stages (n)<span class="sl-sub">sequential automated stages / cycle</span></span><span class="sl-val" id="ev-n">4</span></div>
+        <input type="range" id="sl-n" min="3" max="7" step="1" value="4">
+      </div>
+
+      <div class="sl-group">
+        <div class="sl-top"><span class="sl-label">Automation coverage / stage<span class="sl-sub">% completed without manual fallback</span></span><span class="sl-val" id="ev-cov">88%</span></div>
+        <input type="range" id="sl-cov" min="50" max="99" step="1" value="88">
+      </div>
+
+      <div class="sl-group">
+        <div class="sl-top"><span class="sl-label">ATEX/Ex-Proof cert. burden<span class="sl-sub">1=Zone 2 → 3=Zone 0</span></span><span class="sl-val" id="ev-cert">2</span></div>
+        <input type="range" id="sl-cert" min="1" max="3" step="1" value="2">
+      </div>
+
+      <div class="sl-group">
+        <div class="sl-top"><span class="sl-label">Manipulator/robotics load<span class="sl-sub">positioning + multi-axis cost burden</span></span><span class="sl-val" id="ev-robo">5</span></div>
+        <input type="range" id="sl-robo" min="0" max="10" step="1" value="5">
+      </div>
+
+      <div class="sl-group">
+        <div class="sl-top"><span class="sl-label">Confined-space/thermal hazard<span class="sl-sub">residual exposure if fallback triggers</span></span><span class="sl-val" id="ev-hazard">3</span></div>
+        <input type="range" id="sl-hazard" min="0" max="10" step="1" value="3">
+      </div>
+
+      <div class="sl-group">
+        <div class="sl-top"><span class="sl-label">Manual QA/traceability burden<span class="sl-sub">0=full digital log → 10=paper record</span></span><span class="sl-val" id="ev-qa">2</span></div>
+        <input type="range" id="sl-qa" min="0" max="10" step="1" value="2">
+      </div>
+      <div class="card-note" style="margin-top:2px">These six sliders drive the illustrative economic model further down the page — not the engineering sections above it.</div>
+    </div>
+
+    <div class="sb-section" style="border-bottom:none">
+      <div class="sb-title">Target → Back-Calculate</div>
+      <div class="manual-section">
+        <div class="manual-row"><label>Target CPC (USD)</label><input type="number" id="m-target" placeholder="20000"></div>
+        <div class="manual-row"><label>Fixed stages (n)</label><input type="number" id="m-n" placeholder="4"></div>
+        <button class="btn-apply" onclick="backCalc()">BACK-CALCULATE COVERAGE</button>
+        <div class="manual-result" id="manual-result">Enter target cost/cycle to estimate required avg. stage automation coverage.</div>
+      </div>
+    </div>
+
+    <div class="sb-section" style="border-bottom:none">
+      <div class="sb-title">Manual Stage-by-Stage Entry</div>
+      <div class="manual-section" id="step-entry"></div>
+      <button class="btn-apply" style="margin-top:8px" onclick="addStepRow()">+ ADD STAGE</button>
+      <button class="btn-apply alt" style="margin-top:6px" onclick="applyManualSteps()">APPLY MANUAL STAGES</button>
+      <div class="manual-result" id="manual-steps-result"></div>
+    </div>
+
+  </div>
+
+  <div class="main">
+
+    <!-- ============ EQUIPMENT LIST ============ -->
+    <div class="card">
+      <div class="card-title">Equipment List</div>
+      <table class="equip-table">
+        <thead><tr><th>Item</th><th>Function in the SAIS cycle</th><th>Example commercial source</th></tr></thead>
+        <tbody id="equip-body"></tbody>
+      </table>
+      <div class="card-note">Sources listed are commercially available technology categories, not confirmed suppliers or partners — see the disclaimer under the partner map below.</div>
+    </div>
+
+    <!-- ============ BOLT SEQUENCE SIMULATOR ============ -->
+    <div class="card">
+      <div class="card-title">92-Bolt Removal &amp; Torque Sequence — interactive walkthrough</div>
+      <div class="bolt-controls">
+        <button class="btn-apply" id="btn-play" onclick="boltToggle()">▶ PLAY</button>
+        <button class="btn-apply" onclick="boltStep()">STEP +1</button>
+        <button class="btn-apply alt" onclick="boltTriggerAlarm()">⚠ TRIGGER ALARM ON NEXT BOLT</button>
+        <button class="btn-apply danger" onclick="boltReset()">RESET</button>
+      </div>
+      <div class="bolt-status-line" id="bolt-status">Press PLAY to step through the unbolting sequence — top head, then feed nozzle, then bottom head.</div>
+      <div id="bolt-zones"></div>
+      <div class="bolt-readout" id="bolt-readout"></div>
+      <div class="card-note">Sequence is shown linearly per zone for clarity. The real cross-bolting pattern alternates opposite/adjacent positions to keep flange load even — same logic, non-linear visit order; pattern to be finalized against YPF's actual flange drawing.</div>
+    </div>
+
+    <!-- ============ ALARM DASHBOARD ============ -->
+    <div class="card">
+      <div class="card-title">Alarm &amp; Fault Response Dashboard</div>
+      <div class="alarm-grid" id="alarm-grid"></div>
+    </div>
+
+    <!-- ============ PLC/DCS FLOW ============ -->
+    <div class="card">
+      <div class="card-title">Control Architecture — Manipulator / PLC / DCS / AG-999 Integration</div>
+      <div class="flow-wrap"><svg class="flow-svg" id="flow-svg" viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg"></svg></div>
+      <div class="card-note">Typical refinery-grade integration pattern (OPC-UA / Modbus TCP for supervisory data, hardwired E-stop loop independent of software). Actual protocol and DCS vendor (e.g. Honeywell, Yokogawa, ABB) to be confirmed against YPF's existing systems during FEED.</div>
+    </div>
+
+    <!-- ============ FMEA ============ -->
+    <div class="card">
+      <div class="card-title">Simplified FMEA — Failure Modes &amp; Effects</div>
+      <table class="fmea-table">
+        <thead><tr><th>Failure mode</th><th>Local effect</th><th>Likely cause</th><th>Detection</th><th>Mitigation / redundancy</th><th>Severity</th></tr></thead>
+        <tbody id="fmea-body"></tbody>
+      </table>
+    </div>
+
+    <div class="section-divider"><span class="sd-label">Supporting economic model · illustrative, not validated</span><span class="sd-line"></span></div>
+
+    <div class="top-row">
+      <div class="card">
+        <div class="card-title">Fully-Automated Cycle Probability</div>
+        <div class="metric-block">
+          <div class="metric-value" id="em-auto">—%</div>
+          <div class="metric-sub" id="em-auto-sub">compounded over n stages</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Estimated Cost per Cycle</div>
+        <div class="metric-block">
+          <div class="metric-value" id="em-cpc">—</div>
+          <div class="metric-sub">USD/cycle, lab→pilot estimate</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Feasibility Gate</div>
+        <div class="metric-block">
+          <div class="status-chip" id="em-chip">—</div>
+          <div class="metric-sub" style="margin-top:8px">CPC ceiling: $40,000 · pilot budget envelope: $20,000</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="top-row" style="grid-template-columns:1fr 1fr">
+      <div class="card">
+        <div class="card-title">Exposure Risk Score</div>
+        <div class="metric-block">
+          <div class="metric-value" id="em-risk">—</div>
+          <div class="metric-sub">hazard + cert. + robotics burden</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Automation Readiness Score</div>
+        <div class="metric-block">
+          <div class="metric-value" id="em-green">—/100</div>
+          <div class="metric-sub">cert. burden, robotics load, stage count</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card wow-card" id="wow-card">
+      <div class="wow-headline" id="wow-head">—</div>
+      <div class="wow-sub" id="wow-sub">—</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">YPF Challenge — Submission Summary</div>
+      <button class="btn-apply" style="width:auto;padding:9px 20px" onclick="generateReport()">⚙ GENERATE SUBMISSION SUMMARY</button>
+      <textarea id="report-output" readonly style="width:100%;min-height:360px;margin-top:12px;background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:14px;font-family:var(--mono);font-size:10.5px;color:var(--text);line-height:1.65;white-space:pre-wrap;resize:vertical"></textarea>
+      <button class="btn-apply alt" style="margin-top:8px;width:auto;padding:7px 16px" onclick="copyReport()">COPY TO CLIPBOARD</button>
+      <span class="manual-result" id="report-status" style="margin-left:10px"></span>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Bolt Cycle Ledger — operation stages &amp; cumulative automation probability</div>
+      <div class="ledger-wrap" id="ledger-wrap"></div>
+      <div class="impact-grid" id="impact-grid"></div>
+    </div>
+
+    <div class="card chart-card">
+      <div class="card-title">Cost per Cycle vs. Annual Fleet Volume</div>
+      <div class="chart-h220"><canvas id="chartScale"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Industrial Technology Landscape — torque tools, robotics, Ex-Proof vision</div>
+      <div class="map-card"><div id="supply-map"></div></div>
+      <div class="company-list" id="company-list"></div>
+      <div class="map-disclaimer">These companies are examples of commercially available industrial technologies that could be integrated into the proposed architecture. They are not current project partners, and no partnership has been established at this stage.</div>
+    </div>
+
+  </div>
+</div>
+
+<div class="footer-note">SAIS Coke Drum Ledger · practice build for InnoCentive Challenge (YPF, Automated Bolting/Unbolting/Torquing of Coke Drum Heads) · cost/coverage figures are planning estimates derived from an adapted AG-999 D² engine, not validated field data · torque/cost baselines, equipment sources and control-architecture details are illustrative placeholders pending confirmation against YPF's real specifications · © 2026 César Agliardi Pereira</div>
+
+<script>
+// ════════════════════════════════════════════════════════════════════════
+// EQUIPMENT LIST
+// ════════════════════════════════════════════════════════════════════════
+const EQUIPMENT = [
+  {item:'Circular-rail manipulator', fn:'Positions tool head around the flange; carries the unbolt/bolt/torque end-effector to each of the 92 bolt positions in sequence.', src:'ABB / Stäubli — industrial manipulator platforms'},
+  {item:'Hydraulic torque tool head (quick-change)', fn:'Applies controlled torque on bolting; reverses for unbolting. Mounted on the manipulator end-effector.', src:'Enerpac / Hydratight — hydraulic torque tooling'},
+  {item:'Multi-socket tool changer', fn:'Swaps socket size automatically between the top, feed and bottom-head bolt zones, which use different bolt diameters.', src:'integrator-specific, off-the-shelf ATC heads'},
+  {item:'Ex-Proof vision camera array', fn:'Confirms bolt presence/absence and alignment before and after each operation; feeds the AG-999 D² position term.', src:'Cognex — certified machine-vision systems'},
+  {item:'Ex-Proof thermal camera', fn:'Monitors hot-surface and residual-gas signatures around the open drum during the cycle.', src:'FLIR / Teledyne — Ex-Proof thermal imaging'},
+  {item:'AG-999 edge controller', fn:'Logs every applied torque value in real time; runs the D² anomaly classification and raises the alarms shown below.', src:'proprietary — this submission'},
+  {item:'Local safety PLC', fn:'Hosts the hardwired E-stop loop and interlocks; independent of the supervisory software layer.', src:'Ex-Proof rated, vendor to be confirmed with YPF'},
+  {item:'Operator HMI panel', fn:'Supervision, manual override and authorization to open/close the drum, kept under human control throughout.', src:'refinery-standard HMI, vendor to be confirmed'}
+];
+document.getElementById('equip-body').innerHTML = EQUIPMENT.map(e=>`<tr><td><b>${e.item}</b></td><td>${e.fn}</td><td><span class="equip-tag">${e.src}</span></td></tr>`).join('');
+
+// ════════════════════════════════════════════════════════════════════════
+// BOLT SEQUENCE SIMULATOR
+// ════════════════════════════════════════════════════════════════════════
+const BOLT_ZONES = [
+  {key:'top', name:'Top Head (32 bolts)', count:32, target:450},
+  {key:'feed', name:'Feed Nozzle (12 bolts)', count:12, target:380},
+  {key:'bottom', name:'Bottom Head (48 bolts)', count:48, target:600}
+];
+let boltSeq = []; // flat list of {zoneKey, idxInZone, target}
+BOLT_ZONES.forEach(z=>{ for(let i=0;i<z.count;i++) boltSeq.push({zoneKey:z.key, idx:i, target:z.target}); });
+
+let boltState = {}; // key "zone_idx" -> 'pending'|'done'|'alarm'|'retry'
+let boltCursor = 0;
+let boltPlaying = false;
+let boltTimer = null;
+let boltForceAlarmNext = false;
+let boltRetryCount = 0;
+
+function boltKey(b){ return b.zoneKey+'_'+b.idx; }
+
+function boltInit(){
+  boltSeq.forEach(b=> boltState[boltKey(b)] = 'pending');
+  boltCursor = 0;
+  boltRetryCount = 0;
+  renderBoltZones();
+  renderBoltReadout(null);
+}
+
+function renderBoltZones(){
+  const wrap = document.getElementById('bolt-zones');
+  wrap.innerHTML = BOLT_ZONES.map(z=>{
+    let cells = '';
+    for(let i=0;i<z.count;i++){
+      const k = z.key+'_'+i;
+      const st = boltState[k] || 'pending';
+      const flatIdx = boltSeq.findIndex(b=>boltKey(b)===k);
+      const cls = flatIdx===boltCursor && boltPlaying ? 'current' : st;
+      cells += `<div class="bolt-cell ${cls}">${i+1}</div>`;
+    }
+    return `<div class="bolt-zone-block"><div class="bolt-zone-title">${z.name}</div><div class="bolt-grid">${cells}</div></div>`;
+  }).join('');
+}
+
+function renderBoltReadout(b){
+  const grid = document.getElementById('bolt-readout');
+  if(!b){
+    grid.innerHTML = ['Bolt #','Zone','Target torque','Status'].map(l=>`<div class="impact-cell"><div class="il">${l}</div><div class="iv">—</div></div>`).join('');
+    return;
+  }
+  const zoneName = BOLT_ZONES.find(z=>z.key===b.zoneKey).name.split(' (')[0];
+  const st = boltState[boltKey(b)];
+  const cells = [
+    {l:'Bolt #', v:(b.idx+1)+' / '+zoneName},
+    {l:'Zone', v:zoneName},
+    {l:'Target torque', v:b.target+' Nm'},
+    {l:'Status', v: st==='alarm' ? 'ALARM' : st==='retry' ? 'RETRYING' : st==='done' ? 'OK — logged' : 'in progress'}
+  ];
+  grid.innerHTML = cells.map(c=>`<div class="impact-cell"><div class="il">${c.l}</div><div class="iv">${c.v}</div></div>`).join('');
+}
+
+function boltSetAlarm(live){
+  const al = document.getElementById('alarm-card-stuck');
+  if(al) al.classList.toggle('live', live);
+}
+
+function boltStep(){
+  if(boltCursor>=boltSeq.length){ boltStatusMsg('Sequence complete — all 92 bolts logged. Press RESET to run again.', false); boltStopPlay(); return; }
+  const b = boltSeq[boltCursor];
+  const k = boltKey(b);
+
+  const forcedAlarm = boltForceAlarmNext;
+  boltForceAlarmNext = false;
+  const randomAlarm = !forcedAlarm && Math.random()<0.04;
+
+  if(forcedAlarm || randomAlarm){
+    if(boltRetryCount < 1){
+      boltState[k] = 'retry';
+      boltRetryCount++;
+      boltStatusMsg(`⚠ Bolt #${b.idx+1} (${b.zoneKey}) — torque spike detected, suspected seizure. Auto-retry at controlled higher torque (1/2)...`, true);
+      boltSetAlarm(true);
+      renderBoltZones();
+      renderBoltReadout(b);
+      return; // stay on same bolt next tick to resolve retry
+    } else {
+      boltState[k] = 'alarm';
+      boltRetryCount = 0;
+      boltStatusMsg(`⚠ Bolt #${b.idx+1} (${b.zoneKey}) — retries exhausted, FLAGGED for manual breakout. Sequence continues on next bolt to keep flange load even.`, true);
+      boltSetAlarm(true);
+      renderBoltZones();
+      renderBoltReadout(b);
+      boltCursor++;
+      return;
+    }
+  }
+
+  if(boltState[k]==='retry'){
+    boltState[k] = 'done';
+    boltStatusMsg(`✓ Bolt #${b.idx+1} (${b.zoneKey}) — retry succeeded, torque within range. Logged.`, false);
+    boltSetAlarm(false);
+    boltRetryCount = 0;
+  } else {
+    boltState[k] = 'done';
+    boltStatusMsg(`✓ Bolt #${b.idx+1} (${b.zoneKey}) — ${b.target} Nm applied and logged by AG-999.`, false);
+  }
+  renderBoltZones();
+  renderBoltReadout(b);
+  boltCursor++;
+}
+
+function boltStatusMsg(msg, isAlarm){
+  const el = document.getElementById('bolt-status');
+  el.textContent = msg;
+  el.classList.toggle('alarm', !!isAlarm);
+}
+
+function boltToggle(){
+  if(boltPlaying){ boltStopPlay(); return; }
+  if(boltCursor>=boltSeq.length){ boltReset(); }
+  boltPlaying = true;
+  document.getElementById('btn-play').textContent = '⏸ PAUSE';
+  boltTimer = setInterval(boltStep, 260);
+}
+function boltStopPlay(){
+  boltPlaying = false;
+  document.getElementById('btn-play').textContent = '▶ PLAY';
+  clearInterval(boltTimer);
+}
+function boltTriggerAlarm(){
+  boltForceAlarmNext = true;
+  boltStatusMsg('Next bolt will be forced into an alarm state to demonstrate the retry/flag fallback.', false);
+}
+function boltReset(){
+  boltStopPlay();
+  boltSetAlarm(false);
+  boltInit();
+  boltStatusMsg('Press PLAY to step through the unbolting sequence — top head, then feed nozzle, then bottom head.', false);
+}
+boltInit();
+
+// ════════════════════════════════════════════════════════════════════════
+// ALARM DASHBOARD
+// ════════════════════════════════════════════════════════════════════════
+const ALARMS = [
+  {id:'alarm-card-stuck', name:'Bolt stuck / seized', resp:'Auto-retry at controlled higher torque, up to 2 attempts. If unresolved, bolt is flagged for manual breakout and the manipulator proceeds to the next bolt, preserving even flange load.'},
+  {id:'alarm-card-torque', name:'Torque out of range', resp:'D² engine compares applied value against target and zone consistency in real time. Out-of-band readings are logged as SUPPRESSING/BLOCKING and the bolt is queued for re-check before drum handover.'},
+  {id:'alarm-card-vision', name:'Vision verification failure', resp:'Low confidence score (steam/dust occlusion) pauses the cycle; secondary inductive proximity sensor cross-checks bolt presence as fallback before resuming.'},
+  {id:'alarm-card-align', name:'Flange / rail misalignment', resp:'Position-encoder deviation beyond tolerance triggers an automatic re-homing routine; hard limit switches halt motion before any tool-bolt collision.'},
+  {id:'alarm-card-comms', name:'PLC/DCS communication loss', resp:'AG-999 edge controller buffers torque data locally; manipulator finishes the current bolt then holds. Hardwired E-stop loop is unaffected by the software/network layer.'},
+  {id:'alarm-card-power', name:'Power loss mid-cycle', resp:'UPS holds the control system; manipulator brakes fail to a safe static position. On power restore, the sequence resumes from the last bolt logged in the digital ledger.'}
+];
+document.getElementById('alarm-grid').innerHTML = ALARMS.map(a=>`
+  <div class="alarm-card" id="${a.id}">
+    <div class="alarm-name">${a.name}</div>
+    <div class="alarm-resp">${a.resp}</div>
+    <div class="alarm-state" id="${a.id}-state">STATE: normal</div>
+  </div>`).join('');
+
+// keep the alarm-card-stuck state label in sync with the bolt simulator
+const _origSetAlarm = boltSetAlarm;
+boltSetAlarm = function(live){
+  _origSetAlarm(live);
+  const stateEl = document.getElementById('alarm-card-stuck-state');
+  if(stateEl){ stateEl.textContent = live ? 'STATE: LIVE — see bolt sequence panel' : 'STATE: normal'; stateEl.classList.toggle('is-live', live); }
+};
+
+// ════════════════════════════════════════════════════════════════════════
+// PLC/DCS CONTROL FLOW DIAGRAM
+// ════════════════════════════════════════════════════════════════════════
+(function drawFlow(){
+  const svg = document.getElementById('flow-svg');
+  const boxes = [
+    {x:10,  y:80,  w:130, h:60, label:'Manipulator /\nTool Controller', color:'#1F9D6B'},
+    {x:200, y:80,  w:120, h:60, label:'AG-999\nEdge Controller', color:'#178F82'},
+    {x:380, y:20,  w:130, h:60, label:'Local Safety PLC\n(Ex-Proof)', color:'#B8852E'},
+    {x:380, y:140, w:130, h:60, label:'Refinery DCS', color:'#1F9D6B'},
+    {x:600, y:80,  w:140, h:60, label:'Operator HMI\n(supervisory)', color:'#16241C'}
+  ];
+  const arrows = [
+    {x1:140,y1:110,x2:200,y2:110,label:'hardwired bolt-state I/O'},
+    {x1:320,y1:100,x2:380,y2:55,label:'OPC-UA'},
+    {x1:320,y1:120,x2:380,y2:165,label:'Modbus TCP / log export'},
+    {x1:510,y1:50,x2:600,y2:95,label:'E-stop loop'},
+    {x1:510,y1:165,x2:600,y2:115,label:'process tags'}
+  ];
+  let html='';
+  arrows.forEach(a=>{
+    html += `<line x1="${a.x1}" y1="${a.y1}" x2="${a.x2}" y2="${a.y2}" stroke="#9AA3A8" stroke-width="1.4" marker-end="url(#arrowhead)"/>`;
+    const mx=(a.x1+a.x2)/2, my=(a.y1+a.y2)/2-6;
+    html += `<text x="${mx}" y="${my}" font-family="IBM Plex Mono" font-size="8.5" fill="#5C7567" text-anchor="middle">${a.label}</text>`;
+  });
+  boxes.forEach(b=>{
+    html += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" fill="${b.color}11" stroke="${b.color}" stroke-width="1.6"/>`;
+    const lines = b.label.split('\n');
+    lines.forEach((ln,i)=>{
+      html += `<text x="${b.x+b.w/2}" y="${b.y+b.h/2 - (lines.length-1)*7 + i*14 + 4}" font-family="IBM Plex Mono" font-size="11" font-weight="600" fill="#16241C" text-anchor="middle">${ln}</text>`;
+    });
+  });
+  html = `<defs><marker id="arrowhead" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#9AA3A8"/></marker></defs>` + html;
+  svg.innerHTML = html;
+})();
+
+// ════════════════════════════════════════════════════════════════════════
+// FMEA TABLE
+// ════════════════════════════════════════════════════════════════════════
+const FMEA = [
+  {mode:'Bolt seizure during unbolting', effect:'Stalled cycle, manipulator overload', cause:'Corrosion, thread galling from heat cycling', detect:'Torque spike vs. expected unbolt curve', mit:'Controlled retry at higher torque (max 2x), then auto-flag for manual breakout; sequence proceeds on remaining bolts', sev:'med'},
+  {mode:'Torque sensor drift', effect:'Under/over-torqued bolt goes unflagged', cause:'Sensor calibration drift, thermal effects', detect:'AG-999 D² consistency term (C) vs. zone average', mit:'Scheduled recalibration; redundant strain-gauge channel on tool head', sev:'high'},
+  {mode:'Vision occlusion (steam/dust)', effect:'Missed bolt-presence verification', cause:'Residual steam venting, coke dust in the air', detect:'Vision confidence score below threshold', mit:'Secondary inductive proximity sensor fallback; cycle pauses until clear', sev:'med'},
+  {mode:'Manipulator rail misalignment', effect:'Tool mispositioned on bolt', cause:'Mechanical wear, thermal expansion of the rail', detect:'Position-encoder deviation vs. expected flange map', mit:'Automatic re-homing routine; hard limit switches halt motion before collision', sev:'med'},
+  {mode:'Comms loss to PLC/DCS', effect:'Loss of supervisory control/logging', cause:'Network fault, EMI in the Ex-Proof zone', detect:'Heartbeat timeout on the OPC-UA link', mit:'AG-999 edge controller buffers data locally; manipulator finishes current bolt then holds; hardwired E-stop unaffected', sev:'high'},
+  {mode:'Power loss mid-cycle', effect:'Manipulator stops mid-bolt', cause:'Refinery power interruption', detect:'UPS/backup-power loss detection', mit:'UPS holds control system; manipulator fails to a safe braked position; resumes from last logged bolt on restore', sev:'high'}
+];
+document.getElementById('fmea-body').innerHTML = FMEA.map(f=>`
+  <tr><td><b>${f.mode}</b></td><td>${f.effect}</td><td>${f.cause}</td><td>${f.detect}</td><td>${f.mit}</td>
+  <td><span class="fmea-sev ${f.sev}">${f.sev.toUpperCase()}</span></td></tr>`).join('');
+
+// ════════════════════════════════════════════════════════════════════════
+// ECONOMIC MODEL (illustrative — supporting material only)
+// ════════════════════════════════════════════════════════════════════════
+const BASE_CYCLE_COST = 18000; // USD, assumed manual-fallback/labor+downtime cost basis per drum-opening cycle (placeholder)
+
+const PRESETS = {
+  manual: {n:3, cov:62, cert:1, robo:2, hazard:7, qa:7, name:'Hydraulic tools, operator-assisted', note:'Hydraulic torque tools and removal rigs reduce physical effort, but positioning, sequencing and torque verification are still done by technicians on the flange — confined-space and thermal exposure stay high, and there is no digital traceability layer.'},
+  vision: {n:4, cov:78, cert:2, robo:6, hazard:4, qa:5, name:'Manipulator + vision, manual log', note:'A circular-rail manipulator positions tools and Ex-Proof cameras verify bolt presence/alignment, removing technicians from the immediate flange area for most of the cycle — but torque values are still recorded by hand, leaving a traceability gap.'},
+  automation: {n:4, cov:88, cert:2, robo:7, hazard:3, qa:6, name:'Full automation, no AG-999 layer', note:'Unbolting, positioning and torquing are fully automated end-to-end, but without a dedicated anomaly-detection/traceability engine the system still relies on post-hoc manual audit of logs to catch torque deviations or seal-failure precursors.'},
+  concrete: {n:4, cov:92, cert:2, robo:5, hazard:3, qa:2, name:'SAIS 4-layer architecture — proposed solution', note:'Stage 1: isolation & cooldown verification (existing refinery SOP, unchanged). Stage 2: automated unbolting via circular-rail manipulator + hydraulic torque tools, Ex-Proof vision confirms each bolt removed. Stage 3: lid reseal + automated cross-pattern torque sequencing, all values logged live by the AG-999 D² engine. Stage 4: digital QA & handover — full per-bolt torque history exported, anomalies (D² ≥ 0.8) flagged before the drum returns to service.'}
+};
+
+function applyPreset(key){
+  const p = PRESETS[key];
+  document.getElementById('sl-n').value = p.n;
+  document.getElementById('sl-cov').value = p.cov;
+  document.getElementById('sl-cert').value = p.cert;
+  document.getElementById('sl-robo').value = p.robo;
+  document.getElementById('sl-hazard').value = p.hazard;
+  document.getElementById('sl-qa').value = p.qa;
+  STATE.presetKey = key;
+  STATE.presetName = p.name;
+  STATE.presetNote = p.note;
+  render();
+  document.getElementById('wow-sub').textContent = p.note;
+}
+
+let STATE = {mode:'preset', presetKey:'concrete', overallAuto:0, cpc:0, regime:'', n:0, riskRaw:0, riskLabel:'', greenScore:0};
+
+function computeRiskGreen(inp){
+  const riskRaw = inp.hazard*1.2 + inp.qa*0.6 + inp.robo*0.3;
+  const riskLabel = riskRaw<7 ? 'LOW RISK' : riskRaw<14 ? 'MEDIUM RISK' : 'HIGH RISK';
+  const greenScore = Math.max(0, Math.min(100, Math.round(100 - (inp.cert-1)*15 - inp.robo*3 - inp.hazard*3 - Math.max(0,inp.n-4)*2)));
+  return {riskRaw, riskLabel, greenScore};
+}
+
+function paintRiskGreen(rg){
+  const riskEl = document.getElementById('em-risk');
+  riskEl.textContent = rg.riskLabel;
+  riskEl.style.fontSize = '1.7rem';
+  riskEl.className = 'metric-value ' + (rg.riskLabel==='LOW RISK'?'val-ok':rg.riskLabel==='MEDIUM RISK'?'val-warn':'val-fail');
+  const greenEl = document.getElementById('em-green');
+  greenEl.textContent = rg.greenScore+'/100';
+  greenEl.className = 'metric-value ' + (rg.greenScore>=70?'val-ok':rg.greenScore>=45?'val-warn':'val-fail');
+}
+
+function getInputs(){
+  return {
+    n: +document.getElementById('sl-n').value,
+    cov: +document.getElementById('sl-cov').value,
+    cert: +document.getElementById('sl-cert').value,
+    robo: +document.getElementById('sl-robo').value,
+    hazard: +document.getElementById('sl-hazard').value,
+    qa: +document.getElementById('sl-qa').value
+  };
+}
+
+function computeCPC(inp){
+  const {n, cov, cert, robo, hazard, qa} = inp;
+  const overallAuto = Math.pow(cov/100, n);
+  const cost = cert*1.5 + robo*0.7;
+  const d2 = n*n + cost*cost + qa*qa + hazard*hazard + 2*n*cost + 2*cost*hazard;
+  const fd = Math.exp(-0.06*Math.pow(d2+1,2)/700);
+  const cpc = (BASE_CYCLE_COST/overallAuto) * (1+hazard*0.045) * (1+(cert-1)*0.16) * (1+robo*0.05) * (1+(n-3)*0.05);
+  return {overallAuto, d2, fd, cpc};
+}
+
+function render(){
+  const inp = getInputs();
+  document.getElementById('ev-n').textContent = inp.n;
+  document.getElementById('ev-cov').textContent = inp.cov+'%';
+  document.getElementById('ev-cert').textContent = inp.cert;
+  document.getElementById('ev-robo').textContent = inp.robo;
+  document.getElementById('ev-hazard').textContent = inp.hazard;
+  document.getElementById('ev-qa').textContent = inp.qa;
+
+  const r = computeCPC(inp);
+  const autoPct = (r.overallAuto*100);
+  document.getElementById('em-auto').textContent = autoPct.toFixed(1)+'%';
+  document.getElementById('em-auto-sub').textContent = `(${inp.cov}%)^${inp.n} stages`;
+
+  const cpcEl = document.getElementById('em-cpc');
+  cpcEl.textContent = '$'+Math.round(r.cpc).toLocaleString('en-US');
+  cpcEl.className = 'metric-value ' + (r.cpc<8000?'val-ok':r.cpc<20000?'val-warn':'val-fail');
+
+  const chip = document.getElementById('em-chip');
+  let regime, chipClass;
+  if(r.cpc<8000){regime='PREFERRED — comfortably within pilot envelope';chipClass='chip-ok';}
+  else if(r.cpc<20000){regime='ACCEPTABLE — meets $20,000 pilot budget ceiling';chipClass='chip-warn';}
+  else if(r.cpc<40000){regime='MARGINAL — exceeds preferred pilot ceiling';chipClass='chip-fail';}
+  else {regime='NOT VIABLE — exceeds mandatory cost ceiling';chipClass='chip-fail';}
+  chip.textContent = regime;
+  chip.className = 'status-chip '+chipClass;
+
+  const qaGate = inp.qa<=4 ? '✓ full inline digital torque traceability achievable, no manual log needed' : (inp.qa<=7 ? '⚠ likely needs a manual audit pass to confirm digital log completeness' : '✗ paper-record dependent — review traceability gap before YPF submission');
+  document.getElementById('wow-head').textContent = `D² = ${r.d2.toFixed(1)} · feasibility factor ${(r.fd*100).toFixed(1)}%`;
+  if(!document.getElementById('wow-sub').dataset.locked){
+    document.getElementById('wow-sub').textContent = qaGate;
+  }
+
+  renderLedger(inp);
+  renderImpact(inp, r);
+  renderScaleChart(inp, r);
+
+  const rg = computeRiskGreen(inp);
+  paintRiskGreen(rg);
+
+  STATE.mode = 'preset';
+  STATE.overallAuto = autoPct;
+  STATE.cpc = r.cpc;
+  STATE.regime = regime;
+  STATE.n = inp.n;
+  STATE.riskLabel = rg.riskLabel;
+  STATE.greenScore = rg.greenScore;
+  STATE.qaGate = qaGate;
+}
+
+function renderLedger(inp){
+  const wrap = document.getElementById('ledger-wrap');
+  let html = '';
+  let cum = 1;
+  const STAGE_NAMES = ['Isolation & cooldown','Automated unbolting','Reseal & torque','Digital QA & handover','Stage 5','Stage 6','Stage 7'];
+  for(let i=1;i<=inp.n;i++){
+    cum *= (inp.cov/100);
+    const opacity = Math.max(0.3, cum);
+    html += `<div class="ledger-node">
+      <div class="ledger-dot" style="opacity:${opacity.toFixed(2)}">${i}</div>
+      <div class="ledger-label">${STAGE_NAMES[i-1] || ('stage '+i)}</div>
+      <div class="ledger-yield">${(cum*100).toFixed(0)}%</div>
+    </div>`;
+    if(i<inp.n) html += `<div class="ledger-line"></div>`;
+  }
+  wrap.innerHTML = html;
+}
+
+function renderImpact(inp, r){
+  const grid = document.getElementById('impact-grid');
+  const cells = [
+    {l:'Stage count (n)', v:inp.n},
+    {l:'Robotics complexity', v:inp.robo.toFixed(1)},
+    {l:'ATEX zone burden', v:inp.cert},
+    {l:'D² complexity', v:r.d2.toFixed(0)}
+  ];
+  grid.innerHTML = cells.map(c=>`<div class="impact-cell"><div class="il">${c.l}</div><div class="iv">${c.v}</div></div>`).join('');
+}
+
+let scaleChart = null;
+function renderScaleChart(inp, r){
+  const labels=[], data=[];
+  const scales=[10,25,50,100,250,500,1000,2500,5000];
+  scales.forEach(s=>{
+    labels.push(s+'/yr');
+    const learning = 1 + 0.9/Math.pow(s,0.28);
+    data.push(+(r.cpc*learning).toFixed(0));
+  });
+  if(!scaleChart){
+    scaleChart = new Chart(document.getElementById('chartScale'),{
+      type:'line',
+      data:{labels,datasets:[{label:'Cost per cycle (USD)',data,borderColor:'#1F9D6B',backgroundColor:'rgba(31,157,107,0.08)',fill:true,tension:.35,pointRadius:2,borderWidth:2}]},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:false}},
+        scales:{
+          x:{ticks:{color:'#5C7567',font:{size:10}},grid:{color:'rgba(20,90,60,0.06)'},title:{display:true,text:'cycles / year, fleet-wide (14 drums)',color:'#5C7567',font:{size:10}}},
+          y:{ticks:{color:'#5C7567',font:{size:10}},grid:{color:'rgba(20,90,60,0.06)'},title:{display:true,text:'USD / cycle',color:'#5C7567',font:{size:10}}}
+        },
+        animation:{duration:150}}
+    });
+  } else {
+    scaleChart.data.labels=labels;
+    scaleChart.data.datasets[0].data=data;
+    scaleChart.update('none');
+  }
+}
+
+let manualSteps = [
+  {name:'Isolation & cooldown', covPct:60, cost:1200},
+  {name:'Automated unbolting', covPct:90, cost:5400},
+  {name:'Reseal & torque sequencing', covPct:92, cost:6800},
+  {name:'Digital QA & handover', covPct:97, cost:900}
+];
+
+function stepRowHTML(i, s){
+  return `<div class="manual-row" style="flex-wrap:wrap;gap:5px">
+    <input type="text" value="${s.name}" placeholder="Stage name" style="width:108px" oninput="manualSteps[${i}].name=this.value">
+    <input type="number" value="${s.covPct}" placeholder="Coverage %" style="width:52px" oninput="manualSteps[${i}].covPct=+this.value">
+    <input type="number" value="${s.cost}" placeholder="USD" style="width:52px" oninput="manualSteps[${i}].cost=+this.value">
+    <button style="background:none;border:none;color:var(--red);cursor:pointer;font-size:13px;padding:0 2px" onclick="removeStepRow(${i})">✕</button>
+  </div>`;
+}
+function renderStepRows(){
+  document.getElementById('step-entry').innerHTML = manualSteps.length
+    ? manualSteps.map((s,i)=>stepRowHTML(i,s)).join('')
+    : '<div style="font-size:10px;color:var(--muted)">No stages yet — add at least one.</div>';
+}
+function addStepRow(){
+  manualSteps.push({name:'Stage '+(manualSteps.length+1), covPct:80, cost:1000});
+  renderStepRows();
+}
+function removeStepRow(i){
+  manualSteps.splice(i,1);
+  renderStepRows();
+}
+function applyManualSteps(){
+  const resEl = document.getElementById('manual-steps-result');
+  if(manualSteps.length===0){ resEl.textContent='Add at least one stage first.'; return; }
+  let overallAuto=1;
+  manualSteps.forEach(s=> overallAuto *= (s.covPct/100));
+  let cpc = BASE_CYCLE_COST/overallAuto;
+  for(let i=0;i<manualSteps.length;i++){
+    let cumFromI=1;
+    for(let j=i;j<manualSteps.length;j++) cumFromI *= (manualSteps[j].covPct/100);
+    cpc += manualSteps[i].cost/cumFromI;
+  }
+  const inp = getInputs();
+  const factor = (1+inp.hazard*0.045)*(1+(inp.cert-1)*0.16);
+  cpc *= factor;
+
+  document.getElementById('em-auto').textContent=(overallAuto*100).toFixed(1)+'%';
+  document.getElementById('em-auto-sub').textContent='from '+manualSteps.length+' manually entered stages';
+  const cpcEl=document.getElementById('em-cpc');
+  cpcEl.textContent='$'+Math.round(cpc).toLocaleString('en-US');
+  cpcEl.className='metric-value '+(cpc<8000?'val-ok':cpc<20000?'val-warn':'val-fail');
+
+  const chip=document.getElementById('em-chip');
+  let regime,chipClass;
+  if(cpc<8000){regime='PREFERRED — comfortably within pilot envelope';chipClass='chip-ok';}
+  else if(cpc<20000){regime='ACCEPTABLE — meets $20,000 pilot budget ceiling';chipClass='chip-warn';}
+  else if(cpc<40000){regime='MARGINAL — exceeds preferred pilot ceiling';chipClass='chip-fail';}
+  else {regime='NOT VIABLE — exceeds mandatory cost ceiling';chipClass='chip-fail';}
+  chip.textContent=regime; chip.className='status-chip '+chipClass;
+
+  resEl.textContent = `Fully-automated probability ${(overallAuto*100).toFixed(1)}% · CPC $${Math.round(cpc).toLocaleString('en-US')}/cycle from manually entered stage data.`;
+
+  const wrap=document.getElementById('ledger-wrap');
+  let html='', cum=1;
+  manualSteps.forEach((s,i)=>{
+    cum*= (s.covPct/100);
+    html+=`<div class="ledger-node"><div class="ledger-dot" style="opacity:${Math.max(0.3,cum).toFixed(2)}">${i+1}</div><div class="ledger-label">${s.name}</div><div class="ledger-yield">${(cum*100).toFixed(0)}%</div></div>`;
+    if(i<manualSteps.length-1) html+='<div class="ledger-line"></div>';
+  });
+  wrap.innerHTML=html;
+
+  document.getElementById('wow-sub').dataset.locked='1';
+  document.getElementById('wow-head').textContent = `Manual mode · ${manualSteps.length} stages · CPC $${Math.round(cpc).toLocaleString('en-US')}/cycle`;
+  document.getElementById('wow-sub').textContent = manualSteps.map(s=>`${s.name} (${s.covPct}%)`).join(' → ');
+
+  const rg = computeRiskGreen(inp);
+  paintRiskGreen(rg);
+
+  STATE.mode = 'manual';
+  STATE.overallAuto = overallAuto*100;
+  STATE.cpc = cpc;
+  STATE.regime = regime;
+  STATE.n = manualSteps.length;
+  STATE.riskLabel = rg.riskLabel;
+  STATE.greenScore = rg.greenScore;
+  STATE.qaGate = inp.qa<=4 ? 'full inline digital torque traceability achievable' : (inp.qa<=7 ? 'likely needs a manual audit pass' : 'paper-record dependent — review traceability gap');
+}
+
+function backCalc(){
+  const target = parseFloat(document.getElementById('m-target').value);
+  const nFix = parseFloat(document.getElementById('m-n').value);
+  const resEl = document.getElementById('manual-result');
+  if(isNaN(target) || target<=0){ resEl.textContent='Enter a valid target cost per cycle in USD.'; return; }
+  const inp = getInputs();
+  const n = !isNaN(nFix) && nFix>0 ? nFix : inp.n;
+  const factor = (1+inp.hazard*0.045) * (1+(inp.cert-1)*0.16) * (1+inp.robo*0.05) * (1+(n-3)*0.05);
+  const overallAutoNeeded = (BASE_CYCLE_COST*factor)/target;
+  if(overallAutoNeeded>=1){
+    resEl.textContent = `Target is achievable even at ~100% fully-automated probability with current burden parameters — architecture is cost-comfortable.`;
+    return;
+  }
+  const covNeeded = Math.pow(overallAutoNeeded, 1/n)*100;
+  document.getElementById('sl-n').value = n;
+  document.getElementById('sl-cov').value = Math.min(99,Math.max(50,Math.round(covNeeded)));
+  resEl.textContent = `To hit $${target}/cycle over ${n} stages: avg. stage coverage ≥ ${covNeeded.toFixed(1)}% required (sliders updated).`;
+  document.getElementById('wow-sub').dataset.locked = '1';
+  document.getElementById('wow-sub').textContent = `Back-calculated: ${covNeeded.toFixed(1)}% / stage needed for $${target}/cycle target over ${n} stages.`;
+  render();
+}
+
+const STAGE_DETAIL = {
+  concrete: [
+    'Stage 1 — Isolation & cooldown verification: existing refinery SOP, unchanged — drum is depressurized, purged and confirmed safe to open before any automated equipment engages.',
+    'Stage 2 (key step) — Automated unbolting: a circular-rail manipulator carries hydraulic torque tools around the flange, loosening and extracting each of the 92 bolts in sequence; Ex-Proof machine vision confirms removal and flags any seized or damaged bolt before lid lift.',
+    'Stage 3 — Reseal & torque sequencing: after lid repositioning, the manipulator reinstalls bolts in the correct cross-bolting pattern, applying controlled torque per YPF protocol; every applied value, sequence position and zone is logged live by the AG-999 D² engine.',
+    'Stage 4 — Digital QA & handover: the complete per-bolt torque history is exported, any bolt classified ATTENUATING/SUPPRESSING/BLOCKING by the D² engine is flagged for re-check, and the drum is only released to operations once the digital ledger is clear.'
+  ],
+  manual: ['Single-stage manual sequence: technicians use hydraulic torque tools under operator judgment, with no automated positioning or digital recording layer.'],
+  vision: ['Manipulator positions tools and Ex-Proof cameras verify bolt state at each station; torque values are written down by the operator and entered into a log after the fact.'],
+  automation: ['Unbolting, positioning and torquing run automatically end-to-end via manipulator + vision, but anomaly detection and full digital traceability are not yet implemented — logs require manual audit.']
+};
+
+function generateReport(){
+  const statusEl = document.getElementById('report-status');
+  const isManual = STATE.mode === 'manual';
+  const archName = isManual ? `Custom manual architecture (${manualSteps.length} stages)` : (STATE.presetName || PRESETS[STATE.presetKey]?.name || 'Custom-adjusted architecture');
+  const stepLines = isManual
+    ? manualSteps.map((s,i)=>`Stage ${i+1} — ${s.name}: estimated automation coverage ${s.covPct}%, incremental cost contribution $${s.cost}/cycle.`).join('\n')
+    : (STAGE_DETAIL[STATE.presetKey] || ['Architecture parameters adjusted manually from preset baseline — stage detail should be supplied before final submission.']).join('\n');
+
+  const cpcStr = '$'+Math.round(STATE.cpc).toLocaleString('en-US');
+  const autoStr = STATE.overallAuto.toFixed(1)+'%';
+
+  const report =
+`========================================================
+YPF Coke Drum Heads — InnoCentive Submission Draft (auto-generated)
+Engine snapshot: ${new Date().toISOString().slice(0,10)} · Architecture: ${archName}
+NOTE: figures below are planning estimates from the SAIS Coke Drum Ledger
+engine, not validated field data. Review and edit before submitting.
+========================================================
+
+1. PARTICIPATION TYPE
+Solver (Individual)
+
+2. SOLUTION TRL
+The proposed architecture is intended to leverage commercially available
+industrial technologies (hydraulic torque tools, torque nutrunners,
+industrial manipulators, Ex-Proof vision systems) that individually have
+high technology readiness. The integration strategy is designed to
+support a deployment pathway compatible with higher TRL levels, subject
+to engineering validation and a bench/pilot demonstration on this
+specific bolt pattern and flange geometry.
+
+3. PROBLEM AND OPPORTUNITY
+Current coke drum head operation is fully manual: 92 bolts per cycle
+(32 top head, 12 feed nozzle, 48 bottom head), torqued by technicians
+in a confined, high-temperature environment with residual hydrocarbon
+gas and coke dust exposure. Torque records today are paper-based or
+absent, with no per-bolt traceability and no anomaly detection until a
+leak is already observed.
+
+4. SOLUTION OVERVIEW (FEED-aligned)
+SAIS Coke Drum Automation System — a four-layer integration (existing
+hydraulic torque tools + circular-rail robotic manipulator + Ex-Proof
+machine vision + AG-999 D² traceability engine):
+${stepLines}
+
+Supporting equipment list, a 92-bolt sequence walkthrough, an alarm/
+fault-response dashboard, a PLC/DCS control-architecture diagram and a
+simplified FMEA are included as separate sections of the attached
+engine and should be reviewed alongside this summary.
+
+Fully-automated cycle probability (modeled, illustrative): ${autoStr} over ${STATE.n} stage(s).
+Estimated cost per cycle (modeled, illustrative): ${cpcStr} — ${STATE.regime}.
+Traceability gate: ${STATE.qaGate || 'see manual QA/traceability burden parameter'}.
+
+5. SOLUTION FEASIBILITY
+Past implementation evidence will be presented as a technology-
+integrator track record: public reference cases of flange-management
+automation, hydraulic torque control systems and industrial
+manipulators already deployed in refineries, mining and energy
+settings — combined with a proposed pilot scope in Buenos Aires.
+[Insert specific named reference projects once confirmed.]
+
+6. EXPERIENCE
+[To be completed — describe the proposer's relevant background honestly:
+process/computational modeling experience and the AG-999 framework used
+to build this torque-traceability engine, plus any industrial
+integration partner to be named for hardware execution, if applicable.]
+
+7. PARTNERSHIP
+Yes — open to a partnership opportunity for the proposed $20,000 pilot
+in Buenos Aires and the subsequent full-scale implementation phase.
+
+8. SOLUTION RISKS
+Risk level (engine estimate, illustrative): ${STATE.riskLabel}
+Automation readiness score (engine estimate, illustrative): ${STATE.greenScore}/100
+A simplified FMEA is included covering bolt seizure, torque sensor
+drift, vision occlusion, rail misalignment, comms loss and power loss,
+with detection method and mitigation/redundancy for each.
+[Add any additional risks specific to the selected refinery units.]
+
+9. TIMELINE, CAPACITY AND COSTS
+Estimated cost per cycle at pilot scale (illustrative): ${cpcStr}.
+Proposed pilot budget: $20,000 (Buenos Aires), aligned with YPF's
+stated pilot envelope for a Challenge winner.
+[Add estimated timeline to deliver pilot validation on one drum.]
+
+10. ONLINE REFERENCES
+[Add links to supporting case studies for the key subsystems above —
+hydraulic torque tooling, robotic manipulators, Ex-Proof vision.]
+
+========================================================
+Supporting attachment: SAIS Coke Drum Ledger engine (this app) —
+equipment list, bolt-sequence simulator, alarm dashboard, control-
+architecture diagram, FMEA, and an illustrative economic model.
+========================================================`;
+
+  document.getElementById('report-output').value = report;
+  statusEl.textContent = 'Generated from current engine state — review fields 5, 6, 9, 10 before submitting.';
+}
+
+function copyReport(){
+  const ta = document.getElementById('report-output');
+  if(!ta.value){ document.getElementById('report-status').textContent='Generate the summary first.'; return; }
+  ta.select();
+  document.execCommand('copy');
+  document.getElementById('report-status').textContent = 'Copied to clipboard.';
+}
+
+['sl-n','sl-cov','sl-cert','sl-robo','sl-hazard','sl-qa'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', ()=>{
+    delete document.getElementById('wow-sub').dataset.locked;
+    STATE.presetKey = 'custom';
+    STATE.presetName = 'Custom-adjusted parameters';
+    STATE.presetNote = 'Sliders manually adjusted from the last preset/manual baseline.';
+    render();
+  });
+});
+
+applyPreset('concrete');
+renderStepRows();
+
+// ════════════════════════════════════════════════════════════════════════
+// TECHNOLOGY LANDSCAPE MAP
+// ════════════════════════════════════════════════════════════════════════
+const COMPANIES = [
+  {name:'Enerpac', city:'Menomonee Falls, Wisconsin — USA', lat:43.18, lng:-88.12, type:'tooling', role:'Hydraulic torque & bolt-tensioning tools', note:'Hydraulic torque wrenches and bolt tensioners used industry-wide for large-flange bolting — directly applicable to the 92-bolt coke drum head pattern.', flag:'🇺🇸'},
+  {name:'Hydratight (EnerMech)', city:'Walsall — United Kingdom', lat:52.58, lng:-1.98, type:'tooling', role:'Bolted joint integrity & torque tooling', note:'Specialist in bolted-joint integrity for refineries, with field-proven hydraulic torque and tensioning systems for pressure-vessel flanges.', flag:'🇬🇧'},
+  {name:'Atlas Copco Industrial Technique', city:'Nacka — Sweden', lat:59.31, lng:18.16, type:'tooling', role:'Torque control + integrated data recording (2nd source)', note:'Torque nutrunners with built-in angle/torque control and digital data recording — a second independent source for the SAIS torque-control layer.', flag:'🇸🇪'},
+  {name:'ABB Robotics', city:'Zürich — Switzerland', lat:47.39, lng:8.52, type:'robotics', role:'Heavy-duty industrial manipulators', note:'Industrial manipulator platforms suited to the circular-rail positioning task around the coke drum flange.', flag:'🇨🇭'},
+  {name:'Stäubli Robotics', city:'Horgen — Switzerland', lat:47.26, lng:8.60, type:'robotics', role:'Multi-axis manipulators (2nd source)', note:'Second independent manipulator source, relevant for redundancy in the bid given YPF’s preference for proven, multi-sourced technology.', flag:'🇨🇭'},
+  {name:'R. STAHL', city:'Waldenburg — Germany', lat:49.36, lng:9.45, type:'exproof', role:'Ex-Proof electrical & instrumentation enclosures', note:'Certified Ex-Proof enclosures and instrumentation for Zone 0/1 hazardous areas — covers the ATEX requirement around the open drum.', flag:'🇩🇪'},
+  {name:'Cognex', city:'Natick, Massachusetts — USA', lat:42.28, lng:-71.35, type:'exproof', role:'Machine-vision systems for bolt/flange inspection', note:'Industrial machine-vision systems used for bolt-presence and alignment verification, feeding the SAIS vision layer.', flag:'🇺🇸'},
+  {name:'FLIR (Teledyne)', city:'Wilsonville, Oregon — USA', lat:45.31, lng:-122.77, type:'exproof', role:'Thermal imaging, hot-surface/leak detection (2nd source)', note:'Thermal cameras for hot-surface and residual-gas detection — a second independent vision source for the confined, high-temperature drum environment.', flag:'🇺🇸'}
+];
+
+function makeIcon(type){
+  const color = type==='robotics' ? '#178F82' : (type==='exproof' ? '#B8852E' : '#1F9D6B');
+  return L.divIcon({className:'',html:`<div style="width:16px;height:16px;border-radius:50%;background:${color};border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(20,90,60,0.35)"></div>`,iconSize:[16,16],iconAnchor:[8,8]});
+}
+
+function initSupplyMap(){
+  const map = L.map('supply-map',{center:[40,10],zoom:2,zoomControl:true,scrollWheelZoom:true,minZoom:1,maxZoom:10});
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18}).addTo(map);
+  COMPANIES.forEach(co=>{
+    const marker = L.marker([co.lat,co.lng],{icon:makeIcon(co.type)}).addTo(map);
+    marker.bindPopup(`<div style="font-family:'IBM Plex Mono',monospace;min-width:220px;max-width:280px">
+        <div style="font-size:12.5px;font-weight:700;color:#1A2027;margin-bottom:3px">${co.flag} ${co.name}</div>
+        <div style="font-size:10px;color:#5A6573;margin-bottom:5px">${co.city}</div>
+        <div style="font-size:10px;color:#222;line-height:1.5">${co.note}</div>
+      </div>`,{maxWidth:300});
+    marker.on('mouseover',()=>marker.openPopup());
+  });
+  document.getElementById('company-list').innerHTML = COMPANIES.map(co=>`
+    <div class="co-card ${co.type}">
+      <div class="co-name">${co.flag} ${co.name}</div>
+      <div class="co-city">${co.city} · ${co.role}</div>
+      <div class="co-note">${co.note}</div>
+    </div>`).join('');
+}
+setTimeout(initSupplyMap, 100);
+</script>
+</body>
+</html>
